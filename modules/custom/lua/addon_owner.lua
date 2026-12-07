@@ -4,7 +4,13 @@
 ADDON_OWNER = ADDON_OWNER or {}
 ADDON_OWNER.stub = true
 if ADDON_OWNER.owns == nil then
-    ADDON_OWNER.owns = function(_player, _trust)
+    -- GAMBITS_BRIDGE v1: Gambits answers for the mates it owns (GAMBITS_OWN.owns, looked up at call time; absent or failing = no)
+    ADDON_OWNER.owns = function(player, trust)
+        local gown = rawget(_G, 'GAMBITS_OWN')
+        if type(gown) == 'table' and type(gown.owns) == 'function' then
+            local ok, owned = pcall(gown.owns, player, trust)
+            return ok and owned == true
+        end
         return false
     end
 end
