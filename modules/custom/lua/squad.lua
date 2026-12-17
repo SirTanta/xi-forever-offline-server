@@ -7046,6 +7046,18 @@ restTick = function(mob)
 end
 -- V1 END: idle life and idle rest of a Trust, its rest tick
 
+-- SQUAD_SEAM v1 (owns): does an add-on run this mate (this body, this master) right now? Only a clean true from ADDON_OWNER.owns says yes;
+-- no provider, an error or anything else leaves her to Squads. A global because this file has no free local slots.
+function SQUAD_ADDON_OWNS(master, mate)
+    local owner = rawget(_G, 'ADDON_OWNER')
+    if type(owner) ~= 'table' or type(owner.owns) ~= 'function' then
+        return false
+    end
+
+    local ok, owned = pcall(owner.owns, master, mate)
+    return ok and owned == true
+end
+
 -- V1 BEGIN: calling the squad again after a level change (closed: serious fixes only, see modules/custom/v1_closed.txt)
 -- Called from each mate's tick: when your level no longer matches the level the squad came out at, or a mate who is out
 -- levelled up (SQUAD_RELEVEL = their new level, set by grantSquadExp), call everyone again once the fight is over
@@ -7083,6 +7095,8 @@ resyncSquad = function(mob)
     master:setLocalVar('SQUAD_RESYNC_AT', now)
 
     local out = {}
+    local needs = {}
+    local kept = false
     for _, member in pairs(master:getPartyWithTrusts()) do
         if member:getObjType() == xi.objType.TRUST then
             if member:isEngaged() then
@@ -7090,8 +7104,24 @@ resyncSquad = function(mob)
             end
 
             local squadId = member:getLocalVar('SQUAD_ID')
-            if squadId > 0 then
+            if squadId > 0 and SQUAD_ADDON_OWNS(master, member) then
+                kept = true -- SQUAD_SEAM v1 (resync_owned): an add-on runs her: she is not dismissed or called again
+            elseif squadId > 0 then
                 out[squadId] = true
+                -- SQUAD_SEAM v1 (resync_needs): the same test as above, for this body (an add-on mate's own level never matches, so her tick must not recall the rest again)
+                local memberLevel, memberRelevel = member:getMainLvl(), member:getLocalVar('SQUAD_RELEVEL')
+                local memberWant = memberRelevel > 0 and (SYNC_TO_PLAYER and math.min(memberRelevel, cap) or memberRelevel) or nil
+                local memberOwn = member:getLocalVar('SQUAD_OWN')
+                needs[squadId] = (memberWant ~= nil and memberWant ~= memberLevel)
+                    or (SYNC_TO_PLAYER and member:getLocalVar('SQUAD_CAP') ~= cap and not (memberOwn > 0 and math.min(memberOwn, cap) == memberLevel))
+            end
+        end
+    end
+
+    if kept then
+        for squadId in pairs(out) do
+            if not needs[squadId] then
+                out[squadId] = nil -- SQUAD_SEAM v1 (resync_needs): a stock body already at the right level stays
             end
         end
     end
@@ -7108,7 +7138,27 @@ resyncSquad = function(mob)
         return
     end
 
-    master:clearTrusts()
+    if kept then
+        -- SQUAD_SEAM v1 (resync_owned): clearTrusts() would dismiss her too, so only the mates Squads runs leave and come back (as in reapply)
+        local back = {}
+        for _, mate in ipairs(again) do
+            local body = summonedMate(master, mate.id)
+            if body ~= nil and SquadDismissMate ~= nil then
+                local okDismiss, gone = pcall(SquadDismissMate, body)
+                if okDismiss and gone then
+                    back[#back + 1] = mate
+                end
+            end
+        end
+
+        again = back
+        if #again == 0 then
+            return
+        end
+    else
+        master:clearTrusts()
+    end
+
     if relevel > 0 then
         say(master, string.format('%s comes back at level %d.', mob:getPacketName(), relevel))
     else
@@ -11777,7 +11827,7 @@ local function squadSpawn(mob)
     if main == nil then
         -- SQUAD_SEAM v1 (spawn_norules): a job Squads has no rules for (SCH, DNC, RUN, GEO ...) is still marked owned when an add-on owns the mate
         local addonMasterNoRules = mob:getMaster()
-        if addonMasterNoRules ~= nil and mob:getLocalVar('SQUAD_ID') ~= 0 and (addonMasterNoRules:getCharVar('ADDON_OWN_' .. mob:getLocalVar('SQUAD_ID')) or 0) > 0 then
+        if addonMasterNoRules ~= nil and mob:getLocalVar('SQUAD_ID') ~= 0 and (addonMasterNoRules:getCharVar('ADDON_OWN_' .. mob:getLocalVar('SQUAD_ID')) or 0) > 0 and SQUAD_ADDON_OWNS(addonMasterNoRules, mob) then -- SQUAD_SEAM v1 (lease_owner)
             mob:setLocalVar('ADDON_OWNED', 1)
             return true
         end
@@ -11787,7 +11837,7 @@ local function squadSpawn(mob)
 
     -- SQUAD_SEAM v1 (spawn): an add-on owns this mate (charvar ADDON_OWN_<slot> > 0 on its master): Squads builds nothing for it
     local addonMaster = mob:getMaster()
-    if addonMaster ~= nil and mob:getLocalVar('SQUAD_ID') ~= 0 and (addonMaster:getCharVar('ADDON_OWN_' .. mob:getLocalVar('SQUAD_ID')) or 0) > 0 then
+    if addonMaster ~= nil and mob:getLocalVar('SQUAD_ID') ~= 0 and (addonMaster:getCharVar('ADDON_OWN_' .. mob:getLocalVar('SQUAD_ID')) or 0) > 0 and SQUAD_ADDON_OWNS(addonMaster, mob) then -- SQUAD_SEAM v1 (lease_owner)
         mob:setLocalVar('ADDON_OWNED', 1)
         return true
     end

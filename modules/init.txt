@@ -318,6 +318,7 @@ custom/v2/wsrank.lua
 custom/v2/items.lua
 # An add-on that runs squad mates (guards v1): its file loads after squad_bard_walk (it reads the Squads state those files set up)
 custom/lua/addon_owner.lua
+custom/lua/gambitsrevamped/gambitsrevamped.lua
 # Dev only: edit a Squads Lua file while the server runs and !squad reload (GM) / the file watcher reloads it in order. Does nothing unless a Squads file is saved or the command is used. Keep this line last.
 custom/lua/squad_reload.lua
 

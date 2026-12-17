@@ -32,7 +32,12 @@ end
 
 local function apply(player, on)
     for _, e in ipairs(mates(player)) do
-        if on then
+        -- SQUAD_SEAM v1 (idle_owned): a mate an add-on runs right now is left alone, per body (this answer, not the old mark), asked for HER master:
+        -- getPartyWithTrusts spans every player of the party, so the player who typed the command is not always the mate's master
+        local okMaster, masterOf = pcall(function() return e:getMaster() end)
+        if type(rawget(_G, 'SQUAD_ADDON_OWNS')) == 'function' and SQUAD_ADDON_OWNS((okMaster and masterOf) or player, e) == true then
+            -- nothing
+        elseif on then
             e:setLocalVar('SQUAD_IDLE', 1)
             pcall(function() e:setAutoAttackEnabled(false) end)
             if e:isEngaged() then
